@@ -61,9 +61,14 @@ async def test_form_network_success(app):
             0,
         ]
 
-    app._api.get_network_state = mock_get_network_state
+    app._api.get_network_state = AsyncMock(side_effect=mock_get_network_state)
 
-    await app.form_network()
+    with patch("zigpy_zigate.zigbee.application.asyncio.sleep") as mock_sleep:
+        await app.form_network()
+
+    # The network was up at the first check, so it is not checked again
+    assert mock_sleep.mock_calls.count(call(1)) == 1
+
     await app.load_network_info()
     assert app.state.node_info.nwk == 0x0000
     assert app.state.node_info.ieee == zigpy.types.EUI64.convert(
@@ -243,3 +248,53 @@ async def test_channel_migration(app, caplog):
     await app._move_network_to_channel(17, new_nwk_update_id=2)
 
     assert app._api.set_channel.mock_calls == [call(17)]
+
+
+@pytest.fixture
+def connected_app(app):
+    """Application whose API parses real frames."""
+    app._api = zigpy_zigate.api.ZiGate(APP_CONFIG[config.CONF_DEVICE])
+    app._api.set_application(app)
+    return app
+
+
+def test_receive_data_indication(connected_app):
+    connected_app.packet_received = MagicMock()
+    connected_app._api.data_received(
+        0x8002, bytes.fromhex("00 0104 0006 02 01 02 1234 02 0000 18010A000010"), 0x7F
+    )
+
+    connected_app.packet_received.assert_called_once()
+    packet = connected_app.packet_received.mock_calls[0].args[0]
+    assert packet.src == zigpy_t.AddrModeAddress(
+        addr_mode=zigpy_t.AddrMode.NWK, address=0x1234
+    )
+    assert packet.src_ep == 2
+    assert packet.dst == zigpy_t.AddrModeAddress(
+        addr_mode=zigpy_t.AddrMode.NWK, address=0x0000
+    )
+    assert packet.dst_ep == 1
+    assert packet.profile_id == 0x0104
+    assert packet.cluster_id == 0x0006
+    assert packet.data.serialize() == bytes.fromhex("18010A000010")
+    assert packet.lqi == 0x7F
+
+
+def test_receive_device_announce(connected_app):
+    connected_app.handle_join = MagicMock()
+    connected_app._api.data_received(
+        0x004D, bytes.fromhex("1234 00158D0001020304 80 00"), 0
+    )
+
+    assert connected_app.handle_join.mock_calls == [
+        call(0x1234, zigpy_t.EUI64.convert("00:15:8d:00:01:02:03:04"), 0)
+    ]
+
+
+def test_receive_leave_indication(connected_app):
+    connected_app.handle_leave = MagicMock()
+    connected_app._api.data_received(0x8048, bytes.fromhex("00158D0001020304 00"), 0)
+
+    assert connected_app.handle_leave.mock_calls == [
+        call(0, zigpy_t.EUI64.convert("00:15:8d:00:01:02:03:04"))
+    ]
