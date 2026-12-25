@@ -47,7 +47,7 @@ class ControllerApplication(zigpy.application.ControllerApplication):
             await api.set_time()
 
             (_, version), lqi = await api.version()
-        except Exception:
+        except (Exception, asyncio.CancelledError):
             await api.disconnect()
             raise
 

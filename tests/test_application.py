@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -151,6 +152,19 @@ async def test_startup_connect(zigate_new, app, version_rsp, expected_version):
     await app.connect()
 
     assert app.version == expected_version
+
+
+@pytest.mark.asyncio
+@patch("zigpy_zigate.zigbee.application.ZiGate.new")
+@pytest.mark.parametrize("error", [OSError, asyncio.CancelledError])
+async def test_connect_failure(zigate_new, app, error):
+    api = zigate_new.return_value
+    api.set_raw_mode.side_effect = error()
+
+    with pytest.raises(error):
+        await app.connect()
+
+    api.disconnect.assert_awaited_once_with()
 
 
 @pytest.mark.asyncio
