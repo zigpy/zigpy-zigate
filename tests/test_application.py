@@ -1,3 +1,4 @@
+import contextlib
 import logging
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -103,6 +104,32 @@ async def test_form_network_failed(app):
 
     with pytest.raises(zigpy.exceptions.FormationFailure):
         await app.form_network()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failed_checks, formed", [(0, True), (2, True), (3, False)])
+async def test_form_network_checks_state(app, failed_checks, formed):
+    """The network state is checked up to three times, until the network is up."""
+    app._api = AsyncMock()
+    app._api.start_network.return_value = [[0x00], 0]
+
+    results = [zigpy.exceptions.NetworkNotFormed()] * failed_checks + [None] * formed
+    expectation = (
+        contextlib.nullcontext()
+        if formed
+        else pytest.raises(zigpy.exceptions.FormationFailure)
+    )
+
+    with (
+        patch("zigpy_zigate.zigbee.application.asyncio.sleep"),
+        patch.object(app, "load_network_info", side_effect=results) as load,
+        expectation,
+    ):
+        await app.write_network_info(
+            network_info=app.state.network_info, node_info=app.state.node_info
+        )
+
+    assert load.call_count == len(results)
 
 
 @pytest.mark.asyncio
