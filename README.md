@@ -1,7 +1,7 @@
 # zigpy-zigate
 
-![Build & Tests](https://github.com/zigpy/zigpy-zigate/workflows/Build%20&%20Tests/badge.svg?branch=master)
-[![Coverage](https://coveralls.io/repos/github/zigpy/zigpy-zigate/badge.svg?branch=master)](https://coveralls.io/github/zigpy/zigpy-zigate?branch=master)
+[![Build](https://github.com/zigpy/zigpy-zigate/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/zigpy/zigpy-zigate/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/zigpy/zigpy-zigate/branch/dev/graph/badge.svg)](https://codecov.io/gh/zigpy/zigpy-zigate)
 
 [zigpy-zigate](https://github.com/zigpy/zigpy-zigate) is a Python 3 implementation for the [Zigpy](https://github.com/zigpy/) project to implement [ZiGate](https://www.zigate.fr/) based [Zigbee](https://www.zigbee.org) radio devices.
 
@@ -72,25 +72,7 @@ optional arguments:
 
 ## Testing new releases
 
-Testing a new release of the zigpy-zigate library before it is released in Home Assistant.
-
-If you are using Supervised Home Assistant (formerly known as the Hassio/Hass.io distro):
-- Add https://github.com/home-assistant/hassio-addons-development as "add-on" repository
-- Install "Custom deps deployment" addon
-- Update config like: 
-  ```
-  pypi:
-    - zigpy-zigate==0.5.1
-  apk: []
-  ```
-  where 0.5.1 is the new version
-- Start the addon
-
-If you are instead using some custom python installation of Home Assistant then do this:
-- Activate your python virtual env
-- Update package with ``pip``
-  ```
-  pip install zigpy-zigate==0.5.1
+To test a new release of zigpy-zigate before it is part of Home Assistant, follow [the steps for zigpy](https://github.com/zigpy/zigpy/blob/dev/CONTRIBUTING.md#testing-new-releases) with a requirement for zigpy-zigate, for example `"zigpy-zigate==0.14.0"`.
 
 ## Releases via PyPI
 Tagged versions are also released via PyPI
@@ -104,14 +86,13 @@ Documents that layout the serial protocol used for ZiGate serial interface commu
 
 - https://github.com/fairecasoimeme/ZiGate/tree/master/Protocol
 - https://github.com/doudz/zigate
-- https://github.com/Neonox31/zigate
 - https://github.com/nouknouk/node-zigate
 
 ## How to contribute
 
 If you are looking to make a contribution to this project we suggest that you follow the steps in these guides:
-- https://github.com/firstcontributions/first-contributions/blob/master/README.md
-- https://github.com/firstcontributions/first-contributions/blob/master/github-desktop-tutorial.md
+- https://github.com/firstcontributions/first-contributions
+- https://github.com/firstcontributions/first-contributions/blob/main/docs/gui-tool-tutorials/github-desktop-tutorial.md
 
 Some developers might also be interested in receiving donations in the form of hardware such as Zigbee modules or devices, and even if such donations are most often donated with no strings attached it could in many cases help the developers motivation and indirect improve the development of this project.
 
@@ -142,7 +123,7 @@ ZHA deviation handling in Home Assistant relies on the third-party [ZHA Device H
 [zha-network-card](https://github.com/dmulcahey/zha-network-card) is a custom Lovelace card for Home Assistant that displays ZHA component Zigbee network and device information in Home Assistant
 
 #### Zigzag
-[Zigzag](https://github.com/Samantha-uk/zigzag) is an custom card/panel for [Home Assistant](https://www.home-assistant.io/) that displays a graphical layout of Zigbee devices and the connections between them. Zigzag can be installed as a panel or a custom card and relies on the data provided by the [zha-map](https://github.com/zha-ng/zha-map) integration commponent.
+[Zigzag](https://github.com/Samantha-uk/zigzag-v1) is an custom card/panel for [Home Assistant](https://www.home-assistant.io/) that displays a graphical layout of Zigbee devices and the connections between them. Zigzag can be installed as a panel or a custom card and relies on the data provided by the [zha-map](https://github.com/zha-ng/zha-map) integration commponent.
 
 #### ZHA Device Exporter
 [zha-device-exporter](https://github.com/dmulcahey/zha-device-exporter) is a custom component for Home Assistant to allow the ZHA component to export lists of Zigbee devices.
