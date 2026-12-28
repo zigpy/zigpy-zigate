@@ -80,6 +80,7 @@ class FakeBootloader:
 
     def close(self) -> None:
         os.close(self.slave)
+        self._thread.join(timeout=1)
         os.close(self.master)
 
 

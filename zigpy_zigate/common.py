@@ -70,8 +70,12 @@ def is_zigate_din(port):
     if re.match(r"/dev/ttyUSB\d+", port):
         for device in list_serial_ports():
             if device.resolved_device == port:
-                # Suppose zigate din /dev/ttyUSBx
-                return device.product == "ZiGate" and device.manufacturer == "FTDI"
+                # The ZiGate+ has the same names, but another USB ID (0403:6015)
+                return (
+                    (device.vid, device.pid) == (0x0403, 0x6001)
+                    and device.product == "ZiGate"
+                    and device.manufacturer == "FTDI"
+                )
     return False
 
 

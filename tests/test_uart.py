@@ -173,8 +173,8 @@ def test_is_zigatedin(monkeypatch):
     device = SerialPortInfo(
         device="/dev/serial/by-id/usb-FTDI_ZiGate-if00-port0",
         resolved_device=port,
-        vid=None,
-        pid=None,
+        vid=0x0403,
+        pid=0x6001,
         serial_number=None,
         manufacturer="FTDI",
         product="ZiGate",
@@ -186,6 +186,25 @@ def test_is_zigatedin(monkeypatch):
     assert common.is_zigate_din(port) is True
 
 
+def test_zigate_plus_is_not_zigatedin(monkeypatch):
+    """Test the ZiGate+, which has the names of a ZiGate DIN."""
+    port = "/dev/ttyUSB1"
+    device = SerialPortInfo(
+        device="/dev/serial/by-id/usb-FTDI_ZiGate_ZIGATE+-if00-port0",
+        resolved_device=port,
+        vid=0x0403,
+        pid=0x6015,
+        serial_number="ZIGATE+",
+        manufacturer="FTDI",
+        product="ZiGate",
+        bcd_device=0x1000,
+        interface_description="ZiGate",
+        interface_num=0,
+    )
+    monkeypatch.setattr(common, "list_serial_ports", lambda: [device])
+    assert common.is_zigate_din(port) is False
+
+
 @pytest.mark.parametrize(
     "port",
     ("/dev/ttyUSB1", "/dev/ttyAMA0", "/dev/serial0"),
@@ -194,8 +213,8 @@ def test_is_not_zigatedin(port, monkeypatch):
     device = SerialPortInfo(
         device=port,
         resolved_device=port,
-        vid=None,
-        pid=None,
+        vid=0x0403,
+        pid=0x6001,
         serial_number=None,
         manufacturer="FTDI",
         product="Other",
