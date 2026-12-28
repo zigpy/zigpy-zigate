@@ -138,7 +138,7 @@ def test_is_not_pizigate():
 def test_is_zigatedin(monkeypatch):
     port = "/dev/ttyUSB1"
     device = SerialPortInfo(
-        device=port,
+        device="/dev/serial/by-id/usb-FTDI_ZiGate-if00-port0",
         resolved_device=port,
         vid=None,
         pid=None,
