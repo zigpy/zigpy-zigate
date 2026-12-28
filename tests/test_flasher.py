@@ -3,6 +3,7 @@ from operator import xor
 import os
 import struct
 import sys
+import termios
 import threading
 import tty
 from unittest.mock import patch
@@ -28,6 +29,7 @@ class FakeBootloader:
         # The size of the firmware is part of its header
         self.flash[0x20:0x24] = struct.pack(">L", FLASH_SIZE)
         self.requests: list[int] = []
+        self.speed = termios.B38400
 
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
@@ -44,6 +46,10 @@ class FakeBootloader:
                 frame = self._read(self._read(1)[0])
             except OSError:
                 return
+
+            # A request at the wrong baudrate is garbage to the bootloader
+            if termios.tcgetattr(self.slave)[5] != self.speed:
+                continue
 
             request, data = frame[0], frame[1:-1]
             self.requests.append(request)
@@ -66,6 +72,9 @@ class FakeBootloader:
             return b"\xcc\xee"
         elif request == 0x32:
             return struct.pack("!L", flasher.ZIGATE_CHIP_ID)
+        elif request == 0x27:
+            # The response is still sent at the old baudrate
+            self.speed = {26: termios.B38400, 9: termios.B115200}[data[0]]
 
         return b""
 

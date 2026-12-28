@@ -40,7 +40,12 @@ def discover_port():
         port = devices[0].device
         LOGGER.info("ZiGate found at %s", port)
     else:
-        devices = [p for p in ports if re.search(r"067b:2303|CP2102", p.product or "")]
+        # PL2303 and CP2102, the USB to serial converters of the ZiGate USB-TTL
+        devices = [
+            p
+            for p in ports
+            if (p.vid, p.pid) == (0x067B, 0x2303) or "CP2102" in (p.product or "")
+        ]
         if devices:
             port = devices[0].device
             LOGGER.info("ZiGate probably found at %s", port)

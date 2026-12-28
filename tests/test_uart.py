@@ -1,8 +1,9 @@
+import dataclasses
 from unittest.mock import AsyncMock, MagicMock, call
 
 import gpiozero
 import pytest
-from serialx import SerialPortInfo
+from serialx import SerialException, SerialPortInfo
 import zigpy.config
 
 from zigpy_zigate import common, uart
@@ -133,6 +134,38 @@ def test_is_not_pizigate():
     port = "/dev/ttyUSB1"
     r = common.is_pizigate(port)
     assert r is False
+
+
+@pytest.mark.parametrize(
+    ("vid", "pid", "product"),
+    (
+        (0x0403, 0x6001, "ZiGate"),
+        (0x067B, 0x2303, "USB-Serial Controller"),
+        (0x10C4, 0xEA60, "CP2102 USB to UART Bridge Controller"),
+    ),
+)
+def test_discover_port(vid, pid, product, monkeypatch):
+    other = SerialPortInfo(
+        device="/dev/ttyUSB0",
+        resolved_device="/dev/ttyUSB0",
+        vid=0x1A86,
+        pid=0x7523,
+        serial_number=None,
+        manufacturer=None,
+        product=None,
+        bcd_device=None,
+        interface_description=None,
+        interface_num=None,
+    )
+    zigate = dataclasses.replace(
+        other, device="/dev/ttyUSB1", vid=vid, pid=pid, product=product
+    )
+    monkeypatch.setattr(common, "list_serial_ports", lambda: [other, zigate])
+    assert common.discover_port() == "/dev/ttyUSB1"
+
+    monkeypatch.setattr(common, "list_serial_ports", lambda: [other])
+    with pytest.raises(SerialException):
+        common.discover_port()
 
 
 def test_is_zigatedin(monkeypatch):
