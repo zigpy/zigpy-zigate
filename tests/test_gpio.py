@@ -116,9 +116,8 @@ def test_board_checked_before_opening_gpiomem(board, tmp_path, monkeypatch):
     os_open = MagicMock(side_effect=AssertionError("/dev/gpiomem opened"))
     monkeypatch.setattr(gpio.os, "open", os_open)
 
-    with pytest.raises(gpio.GPIOError, match="Not a Raspberry Pi"):
-        with gpio.GPIOMemory():
-            pass
+    with pytest.raises(gpio.GPIOError, match="Not a Raspberry Pi"), gpio.GPIOMemory():
+        pass
 
     os_open.assert_not_called()
 
@@ -128,9 +127,11 @@ def test_missing_gpiomem(board, tmp_path, monkeypatch):
     device_tree.write_bytes((0xB03114).to_bytes(4, "big"))
     monkeypatch.setattr(gpio, "GPIOMEM", str(tmp_path / "gpiomem"))
 
-    with pytest.raises(gpio.GPIOError, match="Cannot open .*gpiomem"):
-        with gpio.GPIOMemory():
-            pass
+    with (
+        pytest.raises(gpio.GPIOError, match="Cannot open .*gpiomem"),
+        gpio.GPIOMemory(),
+    ):
+        pass
 
 
 REG_GPFSEL1 = 0x04 // 4  # GPIO 10-19
