@@ -115,9 +115,12 @@ def _find_line(pin: int) -> tuple[str, int]:
                 if _cstr(LINE_INFO.unpack(buf)[0]) == name:
                     return path, offset
 
-            if fallback is None and _cstr(label) in PI_HEADER_CHIP_LABELS:
-                if pin < num_lines:
-                    fallback = (path, pin)
+            if (
+                fallback is None
+                and _cstr(label) in PI_HEADER_CHIP_LABELS
+                and pin < num_lines
+            ):
+                fallback = (path, pin)
         except OSError as exc:
             # kernels without the v2 uAPI reject its ioctls with EINVAL
             if exc.errno in (errno.EINVAL, errno.ENOTTY):
