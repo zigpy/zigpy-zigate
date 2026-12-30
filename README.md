@@ -22,7 +22,7 @@ Note! ZiGate open source ZigBee USB and GPIO adapter hardware requires ZiGate 3.
 - [ZiGate + USB / ZiGate USB-TTL](https://zigate.fr/produit/zigate-USB/)
 - [ZiGate + USB-DIN / ZiGate USB-DIN](https://zigate.fr/produit/zigatev2-usb-din/)
 - [PiZiGate + / PiZiGate (ZiGate HAT/Shield module for Raspberry Pi compatible GPIO header)](https://zigate.fr/produit/pizigatev2/)
-  - Tip! PiZiGate are not limited to Raspberry Pi series as works with all computers with a Raspberry Pi compatible GPIO header.
+  - Note! zigpy-zigate can only control the PiZiGate's mode pins on a Raspberry Pi 1 to 4, not on other computers with a Raspberry Pi compatible GPIO header, see [Port configuration](#port-configuration).
 - [ZiGate Ethernet (ZiGate Ethernet serial-to-IP server)](https://zigate.fr/produit/zigate-ethernet/) (Note! Requires the [PiZiGate + radio module](https://zigate.fr/produit/pizigatev2/))
   - Tip! [ZiGate Ethernet](https://zigate.fr/produit/zigate-ethernet/) can as alternativly also be used via [ESPHome serial bridge firmware for ESP32](https://github.com/thegroove/esphome-zbbridge/) as an option.
 - [ZiGate + WiFi Pack / ZiGate WiFi Pack (ZiGate WiFi serial-to-IP server)](https://zigate.fr/produit/zigatev2-pack-wifi/)
@@ -41,6 +41,8 @@ Note! ZiGate open source ZigBee USB and GPIO adapter hardware requires ZiGate 3.
 __pizigate__ does require some additional adjustements on Raspberry Pi 3/Zero, and 4:
 - [Raspberry Pi 3 and Raspberry Pi Zero configuration adjustements](https://zigate.fr/documentation/compatibilite-raspberry-pi-3-et-zero-w/)
 - [Raspberry Pi 4 configuration adjustements](https://zigate.fr/documentation/compatibilite-raspberry-pi-4-b/)
+
+zigpy-zigate switches the __pizigate__ between running and flashing mode with GPIO 17 and 27, through `/dev/gpiomem`. This works on the Raspberry Pi 1 to 4 (including Zero and Compute Module 1 to 4, but not the first Raspberry Pi 1 Model B, which has no GPIO 27 on its header) and needs read/write access to `/dev/gpiomem` (e.g. the `gpio` group on Raspberry Pi OS, or passing `/dev/gpiomem` through to a container). The Raspberry Pi 5 is not supported.
 
 ## Flasher (ZiGate Firmware Tool)
 
