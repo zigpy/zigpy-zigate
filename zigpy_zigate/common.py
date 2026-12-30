@@ -1,13 +1,17 @@
 import asyncio
 import logging
-import os.path
+import os
+from pathlib import Path
 import re
+import sys
 import time
 
 from gpiozero import OutputDevice
 from serialx import SerialException, list_serial_ports
 
 LOGGER = logging.getLogger(__name__)
+
+SYSFS_CHAR = Path("/sys/dev/char")
 
 GPIO_PIN0 = 17
 GPIO_PIN2 = 27
@@ -40,7 +44,12 @@ def discover_port():
         port = devices[0].device
         LOGGER.info("ZiGate found at %s", port)
     else:
-        devices = [p for p in ports if re.search(r"067b:2303|CP2102", p.product or "")]
+        # PL2303 and CP2102, the USB to serial converters of the ZiGate USB-TTL
+        devices = [
+            p
+            for p in ports
+            if (p.vid, p.pid) == (0x067B, 0x2303) or "CP2102" in (p.product or "")
+        ]
         if devices:
             port = devices[0].device
             LOGGER.info("ZiGate probably found at %s", port)
@@ -64,9 +73,13 @@ def is_zigate_din(port):
     port = os.path.realpath(port)
     if re.match(r"/dev/ttyUSB\d+", port):
         for device in list_serial_ports():
-            if device.device == port:
-                # Suppose zigate din /dev/ttyUSBx
-                return device.product == "ZiGate" and device.manufacturer == "FTDI"
+            if device.resolved_device == port:
+                # The ZiGate+ has the same names, but another USB ID (0403:6015)
+                return (
+                    (device.vid, device.pid) == (0x0403, 0x6001)
+                    and device.product == "ZiGate"
+                    and device.manufacturer == "FTDI"
+                )
     return False
 
 
@@ -122,12 +135,31 @@ def ftdi_set_bitmode(dev, bitmask):
     dev.ctrl_transfer(bmRequestType, SIO_SET_BITMODE_REQUEST, wValue)
 
 
-def set_zigatedin_running_mode():
+def find_zigatedin(port):
+    """Find the USB device of the ZiGate DIN at a serial port"""
     import usb
 
-    dev = usb.core.find(idVendor=0x0403, idProduct=0x6001)
+    match = {"idVendor": 0x0403, "idProduct": 0x6001}
+    if sys.platform == "linux":
+        # Other FTDI adapters have the same USB ID, so look for the one of the port. Its
+        # name can be a different one in a container, the device number can't.
+        try:
+            number = os.stat(port).st_rdev
+            tty = SYSFS_CHAR / f"{os.major(number)}:{os.minor(number)}"
+            usb_device = tty / "device/../.."
+            match["bus"] = int((usb_device / "busnum").read_text())
+            match["address"] = int((usb_device / "devnum").read_text())
+        except OSError:
+            raise RuntimeError(f"ZiGate DIN not found at {port}.") from None
+
+    dev = usb.core.find(**match)
     if not dev:
-        raise RuntimeError("ZiGate DIN not found.")
+        raise RuntimeError(f"ZiGate DIN not found at {port}.")
+    return dev
+
+
+def set_zigatedin_running_mode(port):
+    dev = find_zigatedin(port)
 
     LOGGER.info("Put ZiGate DIN in running mode")
     ftdi_set_bitmode(dev, 0xC8)
@@ -136,12 +168,8 @@ def set_zigatedin_running_mode():
     time.sleep(0.5)
 
 
-def set_zigatedin_flashing_mode():
-    import usb
-
-    dev = usb.core.find(idVendor=0x0403, idProduct=0x6001)
-    if not dev:
-        raise RuntimeError("ZiGate DIN not found.")
+def set_zigatedin_flashing_mode(port):
+    dev = find_zigatedin(port)
 
     LOGGER.info("Put ZiGate DIN in flashing mode")
     ftdi_set_bitmode(dev, 0x00)

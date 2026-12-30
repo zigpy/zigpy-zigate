@@ -16,8 +16,7 @@ import logging
 from operator import xor
 import struct
 
-import serial
-from serial.tools.list_ports import comports
+from serialx import Serial, SerialException, list_serial_ports
 
 from zigpy_zigate import common as c
 
@@ -104,10 +103,14 @@ def prepare(type_, data):
 
 
 def read_response(ser):
-    length = ser.read()
-    length = int.from_bytes(length, "big")
-    LOGGER.debug(f"read_response length {length}")
-    answer = ser.read(length)
+    try:
+        length = ser.readexactly(1)[0]
+        LOGGER.debug(f"read_response length {length}")
+        answer = ser.readexactly(length)
+    except EOFError:
+        LOGGER.error("No complete response before the timeout")
+        return None
+
     LOGGER.debug(f"read_response answer {answer}")
     return _unpack_raw_message(length, answer)
     # type_, data, chksum = struct.unpack('!B%dsB' % (length - 2), answer)
@@ -151,7 +154,6 @@ def req_flash_id():
 
 @Command(0x27, "!B")
 def req_change_baudrate(rate):
-    # print(serial.Serial.BAUDRATES)
     clockspeed = 1000000
     divisor = round(clockspeed / rate)
     # print(divisor)
@@ -214,6 +216,12 @@ class EraseEEPROMResponse(Response):
         return f"EraseEEPROMResponse {self.status:d} (ok={self.ok})"
 
 
+def open_port(path):
+    ser = Serial(path, 38400, read_timeout=5)
+    ser.open()
+    return ser
+
+
 def change_baudrate(ser, baudrate):
     ser.write(req_change_baudrate(baudrate))
 
@@ -222,7 +230,7 @@ def change_baudrate(ser, baudrate):
         LOGGER.exception("Change baudrate failed")
         raise SystemExit(1)
 
-    ser.baudrate = baudrate
+    ser.reconfigure_port(baudrate=baudrate)
 
 
 def check_chip_id(ser):
@@ -376,10 +384,10 @@ def flash(serialport="auto", write=None, save=None, erase=False, pdm_only=False)
     if serialport == "auto":
         serialport = c.discover_port()
     try:
-        ser = serial.Serial(serialport, 38400, timeout=5)
-    except serial.SerialException:
+        ser = open_port(serialport)
+    except (OSError, SerialException):
         LOGGER.exception("Could not open serial device %s", serialport)
-        return
+        raise SystemExit(1) from None
 
     change_baudrate(ser, 115200)
     check_chip_id(ser)
@@ -412,7 +420,14 @@ def upgrade_firmware(port):
 
 
 def main():
-    ports_available = [port for (port, _, _) in sorted(comports())]
+    # `device` is the link in `/dev/serial/by-id/` if there is one
+    ports_available = sorted(
+        {
+            path
+            for port in list_serial_ports()
+            for path in (port.device, port.resolved_device)
+        }
+    )
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "-p",
@@ -457,39 +472,40 @@ def main():
     if args.gpio:
         c.set_pizigate_flashing_mode()
     elif args.din:
-        c.set_zigatedin_flashing_mode()
+        c.set_zigatedin_flashing_mode(args.serialport)
 
-    if args.upgrade:
-        upgrade_firmware(args.serialport)
+    try:
+        if args.upgrade:
+            upgrade_firmware(args.serialport)
 
-    else:
-        try:
-            ser = serial.Serial(args.serialport, 38400, timeout=5)
-        except serial.SerialException:
-            LOGGER.exception("Could not open serial device %s", args.serialport)
-            raise SystemExit(1) from None
+        else:
+            try:
+                ser = open_port(args.serialport)
+            except (OSError, SerialException):
+                LOGGER.exception("Could not open serial device %s", args.serialport)
+                raise SystemExit(1) from None
 
-        change_baudrate(ser, 115200)
-        check_chip_id(ser)
-        flash_type = get_flash_type(ser)
-        mac_address = get_mac(ser)
-        LOGGER.info("Found MAC-address: %s", mac_address)
-        if args.write or args.save:  # or args.erase:
-            select_flash(ser, flash_type)
+            change_baudrate(ser, 115200)
+            check_chip_id(ser)
+            flash_type = get_flash_type(ser)
+            mac_address = get_mac(ser)
+            LOGGER.info("Found MAC-address: %s", mac_address)
+            if args.write or args.save:  # or args.erase:
+                select_flash(ser, flash_type)
 
-        if args.save:
-            write_flash_to_file(ser, args.save)
+            if args.save:
+                write_flash_to_file(ser, args.save)
 
-        if args.write:
-            write_file_to_flash(ser, args.write)
+            if args.write:
+                write_file_to_flash(ser, args.write)
 
-    #         if args.erase:
-    #             erase_EEPROM(ser, args.pdm_only)
-
-    if args.gpio:
-        c.set_pizigate_running_mode()
-    elif args.din:
-        c.set_zigatedin_running_mode()
+            # if args.erase:
+            #     erase_EEPROM(ser, args.pdm_only)
+    finally:
+        if args.gpio:
+            c.set_pizigate_running_mode()
+        elif args.din:
+            c.set_zigatedin_running_mode(args.serialport)
 
 
 if __name__ == "__main__":
