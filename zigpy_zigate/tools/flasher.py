@@ -474,37 +474,38 @@ def main():
     elif args.din:
         c.set_zigatedin_flashing_mode(args.serialport)
 
-    if args.upgrade:
-        upgrade_firmware(args.serialport)
+    try:
+        if args.upgrade:
+            upgrade_firmware(args.serialport)
 
-    else:
-        try:
-            ser = open_port(args.serialport)
-        except (OSError, SerialException):
-            LOGGER.exception("Could not open serial device %s", args.serialport)
-            raise SystemExit(1) from None
+        else:
+            try:
+                ser = open_port(args.serialport)
+            except (OSError, SerialException):
+                LOGGER.exception("Could not open serial device %s", args.serialport)
+                raise SystemExit(1) from None
 
-        change_baudrate(ser, 115200)
-        check_chip_id(ser)
-        flash_type = get_flash_type(ser)
-        mac_address = get_mac(ser)
-        LOGGER.info("Found MAC-address: %s", mac_address)
-        if args.write or args.save:  # or args.erase:
-            select_flash(ser, flash_type)
+            change_baudrate(ser, 115200)
+            check_chip_id(ser)
+            flash_type = get_flash_type(ser)
+            mac_address = get_mac(ser)
+            LOGGER.info("Found MAC-address: %s", mac_address)
+            if args.write or args.save:  # or args.erase:
+                select_flash(ser, flash_type)
 
-        if args.save:
-            write_flash_to_file(ser, args.save)
+            if args.save:
+                write_flash_to_file(ser, args.save)
 
-        if args.write:
-            write_file_to_flash(ser, args.write)
+            if args.write:
+                write_file_to_flash(ser, args.write)
 
-    #         if args.erase:
-    #             erase_EEPROM(ser, args.pdm_only)
-
-    if args.gpio:
-        c.set_pizigate_running_mode()
-    elif args.din:
-        c.set_zigatedin_running_mode(args.serialport)
+            # if args.erase:
+            #     erase_EEPROM(ser, args.pdm_only)
+    finally:
+        if args.gpio:
+            c.set_pizigate_running_mode()
+        elif args.din:
+            c.set_zigatedin_running_mode(args.serialport)
 
 
 if __name__ == "__main__":

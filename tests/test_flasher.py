@@ -162,6 +162,33 @@ def test_main_port(path):
     set_running_mode.assert_called_once_with(path)
 
 
+@pytest.mark.parametrize(
+    ("option", "helper"),
+    [
+        ("--din", "set_zigatedin_running_mode"),
+        ("--gpio", "set_pizigate_running_mode"),
+    ],
+)
+@pytest.mark.parametrize("action", [["--upgrade"], ["--save", "backup.bin"]])
+def test_running_mode_after_failure(option, helper, action):
+    """Test that the ZiGate is put back into running mode if the port can't be opened."""
+    path = "/dev/ttyUSB0"
+    port = SerialPortInfo(path, path, *[None] * 8)
+
+    with (
+        patch.object(flasher, "list_serial_ports", return_value=[port]),
+        patch.object(flasher, "open_port", side_effect=PermissionError),
+        patch.object(flasher.c, "set_zigatedin_flashing_mode"),
+        patch.object(flasher.c, "set_pizigate_flashing_mode"),
+        patch.object(flasher.c, helper) as set_running_mode,
+        patch.object(sys, "argv", ["flasher", "-p", path, option, *action]),
+        pytest.raises(SystemExit),
+    ):
+        flasher.main()
+
+    assert set_running_mode.call_count == 1
+
+
 def test_upgrade_without_backup():
     """Test that no firmware is written if the port can't be opened for the backup."""
     with (

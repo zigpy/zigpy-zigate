@@ -1,4 +1,5 @@
 import dataclasses
+import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, call
 
@@ -230,7 +231,7 @@ def test_is_not_zigatedin(port, monkeypatch):
 
 @pytest.fixture
 def usb_devices(tmp_path, monkeypatch):
-    """Two adapters with the USB ID of the ZiGate DIN, the second one is a ZiGate DIN."""
+    """Two adapters with the USB ID of the ZiGate DIN, at /dev/null and /dev/zero."""
     devices = [
         SimpleNamespace(
             idVendor=0x0403, idProduct=0x6001, bus=1, address=4, ctrl_transfer=Mock()
@@ -240,14 +241,16 @@ def usb_devices(tmp_path, monkeypatch):
         ),
     ]
 
-    for index, device in enumerate(devices):
+    for index, port in enumerate(("/dev/null", "/dev/zero")):
+        device = devices[index]
         usb_device = tmp_path / f"devices/usb1/1-{index}"
         serial_port = usb_device / f"1-{index}:1.0/ttyUSB{index}"
         serial_port.mkdir(parents=True)
         (usb_device / "busnum").write_text(f"{device.bus}\n")
         (usb_device / "devnum").write_text(f"{device.address}\n")
 
-        tty = tmp_path / f"class/tty/ttyUSB{index}"
+        number = os.stat(port).st_rdev
+        tty = tmp_path / f"dev/char/{os.major(number)}:{os.minor(number)}"
         tty.mkdir(parents=True)
         (tty / "device").symlink_to(serial_port)
 
@@ -257,7 +260,7 @@ def usb_devices(tmp_path, monkeypatch):
                 return device
         return None
 
-    monkeypatch.setattr(common, "SYSFS_TTY", tmp_path / "class/tty")
+    monkeypatch.setattr(common, "SYSFS_CHAR", tmp_path / "dev/char")
     monkeypatch.setattr(common.sys, "platform", "linux")
     monkeypatch.setattr(common.time, "sleep", Mock())
     monkeypatch.setattr(usb.core, "find", find)
@@ -270,9 +273,9 @@ def usb_devices(tmp_path, monkeypatch):
 def test_set_zigatedin_mode(set_mode, usb_devices, tmp_path):
     """Test that only the mode of the ZiGate DIN at the port is changed."""
     link = tmp_path / "usb-FTDI_ZiGate-if00-port0"
-    link.symlink_to("/dev/ttyUSB1")
+    link.symlink_to("/dev/zero")
 
-    for port in ("/dev/ttyUSB1", str(link)):
+    for port in ("/dev/zero", str(link)):
         usb_devices[1].ctrl_transfer.reset_mock()
         set_mode(port)
         assert usb_devices[0].ctrl_transfer.call_count == 0
@@ -282,7 +285,7 @@ def test_set_zigatedin_mode(set_mode, usb_devices, tmp_path):
 def test_find_zigatedin_other_port(usb_devices):
     """Test ports that don't belong to a ZiGate DIN."""
     usb_devices[1].idProduct = 0x6015
-    for port in ("/dev/ttyUSB1", "/dev/ttyUSB2"):
+    for port in ("/dev/zero", "/dev/full", "/dev/missing"):
         with pytest.raises(RuntimeError, match=port):
             common.find_zigatedin(port)
 

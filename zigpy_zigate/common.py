@@ -1,6 +1,6 @@
 import asyncio
 import logging
-import os.path
+import os
 from pathlib import Path
 import re
 import sys
@@ -11,7 +11,7 @@ from serialx import SerialException, list_serial_ports
 
 LOGGER = logging.getLogger(__name__)
 
-SYSFS_TTY = Path("/sys/class/tty")
+SYSFS_CHAR = Path("/sys/dev/char")
 
 GPIO_PIN0 = 17
 GPIO_PIN2 = 27
@@ -141,10 +141,12 @@ def find_zigatedin(port):
 
     match = {"idVendor": 0x0403, "idProduct": 0x6001}
     if sys.platform == "linux":
-        # Other FTDI adapters have the same USB ID, so look for the one of the port
-        tty = os.path.basename(os.path.realpath(port))
-        usb_device = SYSFS_TTY / tty / "device/../.."
+        # Other FTDI adapters have the same USB ID, so look for the one of the port. Its
+        # name can be a different one in a container, the device number can't.
         try:
+            number = os.stat(port).st_rdev
+            tty = SYSFS_CHAR / f"{os.major(number)}:{os.minor(number)}"
+            usb_device = tty / "device/../.."
             match["bus"] = int((usb_device / "busnum").read_text())
             match["address"] = int((usb_device / "devnum").read_text())
         except OSError:
