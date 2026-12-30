@@ -18,7 +18,9 @@ def board(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "revision",
     [
-        0x0002,  # Pi 1 B, old-style
+        0x0004,  # Pi 1 B rev 2, old-style
+        0x0009,  # Pi 1 A, old-style
+        0x000D,  # Pi 1 B rev 2, old-style
         0x0015,  # Pi 1 A+, old-style
         0x1000010,  # Pi 1 B+, old-style with the warranty bit set
         0x900093,  # Zero 1.3 (BCM2835)
@@ -82,12 +84,25 @@ def test_unknown_soc(board):
         gpio.check_supported_board()
 
 
-@pytest.mark.parametrize("revision", [0x0000, 0x0001, 0x0016])
-def test_unknown_old_style_revision(board, revision):
+@pytest.mark.parametrize(
+    "revision",
+    [
+        0x0000,  # 32-bit Arm kernels on many other boards
+        0x0001,
+        0x0002,  # Pi 1 B rev 1, without GPIO 27 on its header
+        0x0003,  # Pi 1 B rev 1
+        0x000A,  # ODROID-C1
+        0x000B,
+        0x000C,
+        0x0016,
+        0x1000002,  # Pi 1 B rev 1 with the warranty bit set
+    ],
+)
+def test_unsupported_old_style_revision(board, revision):
     _, cpuinfo = board
     cpuinfo.write_text(f"Revision\t: {revision:04x}\n")
 
-    with pytest.raises(gpio.GPIOError, match="Unknown Raspberry Pi board revision"):
+    with pytest.raises(gpio.GPIOError, match="Unsupported board revision code"):
         gpio.check_supported_board()
 
 
@@ -202,7 +217,8 @@ def test_write(gpiomem):
 
 
 def test_reopen(gpiomem):
-    # The mapping is released on exit, so it can be opened again (e.g. on reconnect)
+    # The mapping is released on exit, and it can be opened again (e.g. on reconnect)
     for _ in range(2):
         with gpio.GPIOMemory() as mem:
             mem.write(17, True)
+        assert mem._mmap.closed

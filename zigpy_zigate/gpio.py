@@ -14,6 +14,11 @@ SOC_NAMES = {0: "BCM2835", 1: "BCM2836", 2: "BCM2837", 3: "BCM2711", 4: "BCM2712
 # The Pi 5 (BCM2712) has its header GPIOs on the RP1 chip, with different registers.
 SUPPORTED_SOCS = {0, 1, 2, 3}
 
+# Old-style board revision codes are all Raspberry Pi 1 models (BCM2835). 0x000a-0x000c
+# were never used for one (the ODROID-C1 reports 0x000a). 0x0002 and 0x0003, the first
+# Model B, are left out: header pin 13 is GPIO 21 there, not the PiZiGate's GPIO 27.
+OLD_STYLE_REVISIONS = {*range(0x0004, 0x000A), *range(0x000D, 0x0016)}
+
 
 class GPIOError(RuntimeError):
     """The PiZiGate's GPIO pins cannot be driven."""
@@ -52,11 +57,13 @@ def check_supported_board() -> None:
     if revision & 0x800000:
         # New-style revision code
         soc = (revision >> 12) & 0xF
-    elif 0x0002 <= revision & 0xFFFFFF <= 0x0015:
-        # Old-style revision codes are all Raspberry Pi 1 models
+    elif revision & 0xFFFFFF in OLD_STYLE_REVISIONS:
         soc = 0
     else:
-        raise GPIOError(f"Unknown Raspberry Pi board revision code {revision:#x}")
+        raise GPIOError(
+            f"Unsupported board revision code {revision:#x}: PiZiGate GPIO control"
+            " supports the Raspberry Pi 1-4, except the first Raspberry Pi 1 Model B"
+        )
 
     if soc not in SUPPORTED_SOCS:
         raise GPIOError(
