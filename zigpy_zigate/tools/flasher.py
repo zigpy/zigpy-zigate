@@ -387,7 +387,7 @@ def flash(serialport="auto", write=None, save=None, erase=False, pdm_only=False)
         ser = open_port(serialport)
     except (OSError, SerialException):
         LOGGER.exception("Could not open serial device %s", serialport)
-        return
+        raise SystemExit(1) from None
 
     change_baudrate(ser, 115200)
     check_chip_id(ser)
@@ -472,7 +472,7 @@ def main():
     if args.gpio:
         c.set_pizigate_flashing_mode()
     elif args.din:
-        c.set_zigatedin_flashing_mode()
+        c.set_zigatedin_flashing_mode(args.serialport)
 
     if args.upgrade:
         upgrade_firmware(args.serialport)
@@ -504,7 +504,7 @@ def main():
     if args.gpio:
         c.set_pizigate_running_mode()
     elif args.din:
-        c.set_zigatedin_running_mode()
+        c.set_zigatedin_running_mode(args.serialport)
 
 
 if __name__ == "__main__":

@@ -123,7 +123,7 @@ async def connect(device_config: dict[str, Any], api, loop=None):
         port = port.replace("pizigate:", "", 1)
     elif await c.async_is_zigate_din(port):
         LOGGER.debug("ZiGate USB DIN detected")
-        await c.async_set_zigatedin_running_mode()
+        await c.async_set_zigatedin_running_mode(port)
 
     protocol = Gateway(api)
     _, protocol = await create_serial_connection(

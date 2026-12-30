@@ -1,9 +1,11 @@
 import dataclasses
-from unittest.mock import AsyncMock, MagicMock, call
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, Mock, call
 
 import gpiozero
 import pytest
 from serialx import SerialException, SerialPortInfo
+import usb.core
 import zigpy.config
 
 from zigpy_zigate import common, uart
@@ -224,6 +226,90 @@ def test_is_not_zigatedin(port, monkeypatch):
     )
     monkeypatch.setattr(common, "list_serial_ports", lambda: [device])
     assert common.is_zigate_din(port) is False
+
+
+@pytest.fixture
+def usb_devices(tmp_path, monkeypatch):
+    """Two adapters with the USB ID of the ZiGate DIN, the second one is a ZiGate DIN."""
+    devices = [
+        SimpleNamespace(
+            idVendor=0x0403, idProduct=0x6001, bus=1, address=4, ctrl_transfer=Mock()
+        ),
+        SimpleNamespace(
+            idVendor=0x0403, idProduct=0x6001, bus=1, address=7, ctrl_transfer=Mock()
+        ),
+    ]
+
+    for index, device in enumerate(devices):
+        usb_device = tmp_path / f"devices/usb1/1-{index}"
+        serial_port = usb_device / f"1-{index}:1.0/ttyUSB{index}"
+        serial_port.mkdir(parents=True)
+        (usb_device / "busnum").write_text(f"{device.bus}\n")
+        (usb_device / "devnum").write_text(f"{device.address}\n")
+
+        tty = tmp_path / f"class/tty/ttyUSB{index}"
+        tty.mkdir(parents=True)
+        (tty / "device").symlink_to(serial_port)
+
+    def find(**match):
+        for device in devices:
+            if all(getattr(device, key) == value for key, value in match.items()):
+                return device
+        return None
+
+    monkeypatch.setattr(common, "SYSFS_TTY", tmp_path / "class/tty")
+    monkeypatch.setattr(common.sys, "platform", "linux")
+    monkeypatch.setattr(common.time, "sleep", Mock())
+    monkeypatch.setattr(usb.core, "find", find)
+    return devices
+
+
+@pytest.mark.parametrize(
+    "set_mode", (common.set_zigatedin_running_mode, common.set_zigatedin_flashing_mode)
+)
+def test_set_zigatedin_mode(set_mode, usb_devices, tmp_path):
+    """Test that only the mode of the ZiGate DIN at the port is changed."""
+    link = tmp_path / "usb-FTDI_ZiGate-if00-port0"
+    link.symlink_to("/dev/ttyUSB1")
+
+    for port in ("/dev/ttyUSB1", str(link)):
+        usb_devices[1].ctrl_transfer.reset_mock()
+        set_mode(port)
+        assert usb_devices[0].ctrl_transfer.call_count == 0
+        assert usb_devices[1].ctrl_transfer.call_count > 0
+
+
+def test_find_zigatedin_other_port(usb_devices):
+    """Test ports that don't belong to a ZiGate DIN."""
+    usb_devices[1].idProduct = 0x6015
+    for port in ("/dev/ttyUSB1", "/dev/ttyUSB2"):
+        with pytest.raises(RuntimeError, match=port):
+            common.find_zigatedin(port)
+
+
+def test_find_zigatedin_without_sysfs(usb_devices, monkeypatch):
+    """Test that only the USB ID is compared where there is no sysfs."""
+    monkeypatch.setattr(common.sys, "platform", "darwin")
+    assert common.find_zigatedin("/dev/cu.usbserial-1") is usb_devices[0]
+
+
+async def test_connect_zigatedin(monkeypatch):
+    """Test that the port is passed on to change the mode of the ZiGate DIN."""
+    set_running_mode = AsyncMock()
+
+    async def mock_conn(loop, protocol_factory, url, **kwargs):
+        protocol = protocol_factory()
+        loop.call_soon(protocol.connection_made, None)
+        return None, protocol
+
+    monkeypatch.setattr(uart, "create_serial_connection", mock_conn)
+    monkeypatch.setattr(common, "async_is_zigate_din", AsyncMock(return_value=True))
+    monkeypatch.setattr(common, "async_set_zigatedin_running_mode", set_running_mode)
+
+    port = "/dev/ttyUSB1"
+    config = zigpy.config.SCHEMA_DEVICE({zigpy.config.CONF_DEVICE_PATH: port})
+    await uart.connect(config, MagicMock())
+    assert set_running_mode.mock_calls == [call(port)]
 
 
 def test_is_zigate_wifi():

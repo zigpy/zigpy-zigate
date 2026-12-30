@@ -151,8 +151,25 @@ def test_main_port(path):
     with (
         patch.object(flasher, "list_serial_ports", return_value=[port]),
         patch.object(flasher, "upgrade_firmware") as upgrade_firmware,
-        patch.object(sys, "argv", ["flasher", "--serialport", path, "--upgrade"]),
+        patch.object(flasher.c, "set_zigatedin_flashing_mode") as set_flashing_mode,
+        patch.object(flasher.c, "set_zigatedin_running_mode") as set_running_mode,
+        patch.object(sys, "argv", ["flasher", "-p", path, "--upgrade", "--din"]),
     ):
         flasher.main()
 
     upgrade_firmware.assert_called_once_with(path)
+    set_flashing_mode.assert_called_once_with(path)
+    set_running_mode.assert_called_once_with(path)
+
+
+def test_upgrade_without_backup():
+    """Test that no firmware is written if the port can't be opened for the backup."""
+    with (
+        patch.object(flasher, "open_port", side_effect=PermissionError) as open_port,
+        patch.object(flasher, "download_latest") as download_latest,
+        pytest.raises(SystemExit),
+    ):
+        flasher.upgrade_firmware("/dev/ttyUSB0")
+
+    assert open_port.call_count == 1
+    assert download_latest.call_count == 0
