@@ -85,6 +85,13 @@ def set_pizigate_flashing_mode():
     time.sleep(0.5)
 
 
+def release_pizigate_gpio():
+    """Release the GPIO pins, so that another process (the flasher) can use them."""
+    from . import gpio  # Linux only, so imported only when it is needed
+
+    gpio.release()
+
+
 def ftdi_set_bitmode(dev, bitmask):
     """
     Set mode for ZiGate DIN module
@@ -148,6 +155,7 @@ def async_run_in_executor(function):
 # Create async version of all of the above functions
 async_set_pizigate_running_mode = async_run_in_executor(set_pizigate_running_mode)
 async_set_pizigate_flashing_mode = async_run_in_executor(set_pizigate_flashing_mode)
+async_release_pizigate_gpio = async_run_in_executor(release_pizigate_gpio)
 async_set_zigatedin_running_mode = async_run_in_executor(set_zigatedin_running_mode)
 async_set_zigatedin_flashing_mode = async_run_in_executor(set_zigatedin_flashing_mode)
 async_is_pizigate = async_run_in_executor(is_pizigate)

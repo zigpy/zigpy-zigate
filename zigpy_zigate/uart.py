@@ -21,6 +21,7 @@ class Gateway(SerialProtocol):
     def __init__(self, api):
         super().__init__()
         self._api = api
+        self.uses_pizigate_gpio = False
 
     def connection_lost(self, exc: Exception | None) -> None:
         """Port was closed expectedly or unexpectedly."""
@@ -32,6 +33,16 @@ class Gateway(SerialProtocol):
     def close(self):
         super().close()
         self._api = None
+
+    async def disconnect(self):
+        # Cleared first: the lines may belong to a newer connection the next time
+        release_gpio, self.uses_pizigate_gpio = self.uses_pizigate_gpio, False
+
+        try:
+            await super().disconnect()
+        finally:
+            if release_gpio:
+                await asyncio.shield(c.async_release_pizigate_gpio())
 
     def send(self, cmd, data=b""):
         """Send data, taking care of escaping and framing"""
@@ -113,27 +124,43 @@ class Gateway(SerialProtocol):
         return chcksum
 
 
+async def _release_gpio_after(mode_switch: asyncio.Future) -> None:
+    """Release the GPIO lines once the thread that switches the pins is done."""
+    await asyncio.gather(mode_switch, return_exceptions=True)
+    await c.async_release_pizigate_gpio()
+
+
 async def connect(device_config: dict[str, Any], api, loop=None):
     loop = asyncio.get_running_loop()
     port = device_config[zigpy.config.CONF_DEVICE_PATH]
-
-    if await c.async_is_pizigate(port):
-        LOGGER.debug("PiZiGate detected")
-        await c.async_set_pizigate_running_mode()
-        port = port.replace("pizigate:", "", 1)
-    elif await c.async_is_zigate_din(port):
-        LOGGER.debug("ZiGate USB DIN detected")
-        await c.async_set_zigatedin_running_mode()
-
     protocol = Gateway(api)
-    _, protocol = await create_serial_connection(
-        loop,
-        lambda: protocol,
-        url=port,
-        baudrate=device_config[zigpy.config.CONF_DEVICE_BAUDRATE],
-        flow_control=device_config[zigpy.config.CONF_DEVICE_FLOW_CONTROL],
-    )
+    mode_switch = None
 
-    await protocol.wait_until_connected()
+    try:
+        if await c.async_is_pizigate(port):
+            LOGGER.debug("PiZiGate detected")
+            # Shielded: a cancellation can't stop the thread that switches the pins
+            mode_switch = asyncio.ensure_future(c.async_set_pizigate_running_mode())
+            await asyncio.shield(mode_switch)
+            port = port.replace("pizigate:", "", 1)
+        elif await c.async_is_zigate_din(port):
+            LOGGER.debug("ZiGate USB DIN detected")
+            await c.async_set_zigatedin_running_mode()
 
+        _, protocol = await create_serial_connection(
+            loop,
+            lambda: protocol,
+            url=port,
+            baudrate=device_config[zigpy.config.CONF_DEVICE_BAUDRATE],
+            flow_control=device_config[zigpy.config.CONF_DEVICE_FLOW_CONTROL],
+        )
+
+        await protocol.wait_until_connected()
+    except (Exception, asyncio.CancelledError):
+        if mode_switch is not None:
+            await asyncio.shield(_release_gpio_after(mode_switch))
+
+        raise
+
+    protocol.uses_pizigate_gpio = mode_switch is not None
     return protocol

@@ -4,8 +4,9 @@ This only implements what the PiZiGate needs: drive a header GPIO pin as an outp
 keep driving it. It talks to `/dev/gpiochipN` with the GPIO v2 uAPI (Linux 5.10+) and
 has no third-party dependencies.
 
-Line requests are kept open for the lifetime of the process: closing one hands the line
-back to the kernel, which may stop driving the pin.
+Line requests are kept open until `release()`: closing one hands the line back to the
+kernel, which may stop driving the pin. While they are open, no other process can request
+the lines.
 """
 
 from __future__ import annotations
@@ -68,7 +69,7 @@ class GPIOError(RuntimeError):
     """A GPIO line could not be found or driven."""
 
 
-# BCM GPIO number -> file descriptor of the line request, held until the process exits
+# BCM GPIO number -> file descriptor of the line request, held until `release()`
 _requests: dict[int, int] = {}
 _lock = threading.Lock()
 
@@ -197,3 +198,12 @@ def set_value(pin: int, value: bool) -> None:
             )
         except OSError as exc:
             raise GPIOError(f"Could not set GPIO{pin}: {exc.strerror}") from exc
+
+
+def release() -> None:
+    """Hand all requested lines back to the kernel, so other processes can use them."""
+    with _lock:
+        while _requests:
+            pin, fd = _requests.popitem()
+            os.close(fd)
+            LOGGER.debug("Released GPIO%d", pin)

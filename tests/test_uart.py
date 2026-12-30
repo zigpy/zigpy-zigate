@@ -1,3 +1,5 @@
+import asyncio
+import threading
 from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
@@ -33,6 +35,111 @@ async def test_connect(port, monkeypatch):
     DEVICE_CONFIG = zigpy.config.SCHEMA_DEVICE({zigpy.config.CONF_DEVICE_PATH: port})
 
     await uart.connect(DEVICE_CONFIG, api)
+
+
+@pytest.fixture
+def pizigate(monkeypatch):
+    """Fake PiZiGate connection, recording the GPIO release."""
+    mocks = MagicMock()
+
+    async def mock_conn(loop, protocol_factory, url, **kwargs):
+        protocol = protocol_factory()
+        transport = MagicMock()
+        transport.close.side_effect = lambda: protocol.connection_lost(None)
+        protocol.connection_made(transport)
+        return transport, protocol
+
+    mocks.connect = AsyncMock(side_effect=mock_conn)
+    monkeypatch.setattr(uart, "create_serial_connection", mocks.connect)
+    monkeypatch.setattr(gpio, "set_value", mocks.set_value)
+    monkeypatch.setattr(gpio, "release", mocks.release)
+    monkeypatch.setattr(common.time, "sleep", mocks.sleep)
+    return mocks
+
+
+def device_config(port):
+    return zigpy.config.SCHEMA_DEVICE({zigpy.config.CONF_DEVICE_PATH: port})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("port", "releases"), (("/dev/null", 0), ("pizigate:/dev/ttyAMA0", 1))
+)
+async def test_disconnect_releases_gpio(port, releases, pizigate):
+    gateway = await uart.connect(device_config(port), MagicMock())
+    assert pizigate.release.call_count == 0
+
+    pizigate.release.side_effect = lambda: (
+        gateway._transport is None or pytest.fail("released before the port was closed")
+    )
+    await gateway.disconnect()
+    assert pizigate.release.call_count == releases
+
+    # a second call must not release the lines of a newer connection
+    await gateway.disconnect()
+    assert pizigate.release.call_count == releases
+
+
+@pytest.mark.asyncio
+async def test_cancelled_disconnect_releases_gpio(pizigate):
+    gateway = await uart.connect(device_config("pizigate:/dev/ttyAMA0"), MagicMock())
+    gateway._transport.close.side_effect = None  # the port never closes
+
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(gateway.disconnect(), 0.05)
+
+    assert pizigate.release.call_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("port", "releases"), (("/dev/null", 0), ("pizigate:/dev/ttyAMA0", 1))
+)
+async def test_failed_connect_releases_gpio(port, releases, pizigate):
+    pizigate.connect.side_effect = OSError("no such port")
+
+    with pytest.raises(OSError, match="no such port"):
+        await uart.connect(device_config(port), MagicMock())
+
+    assert pizigate.release.call_count == releases
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancellations", [1, 2])
+async def test_cancelled_connect_releases_gpio_after_mode_switch(
+    cancellations, pizigate
+):
+    switching = threading.Event()
+    resume = threading.Event()
+
+    def block(_):
+        switching.set()
+        assert resume.wait(5)
+
+    pizigate.sleep.side_effect = block
+
+    task = asyncio.create_task(
+        uart.connect(device_config("pizigate:/dev/ttyAMA0"), MagicMock())
+    )
+    await asyncio.get_running_loop().run_in_executor(None, switching.wait, 5)
+
+    for _ in range(cancellations):
+        task.cancel()
+        await asyncio.sleep(0.05)
+
+    assert pizigate.release.call_count == 0
+    resume.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    async with asyncio.timeout(5):
+        while not pizigate.release.called:
+            await asyncio.sleep(0.01)
+
+    # the pins are only released once the mode switch in the other thread is done
+    assert pizigate.mock_calls[-1] == call.release()
+    assert pizigate.set_value.call_count == 3
 
 
 def test_send(gw):

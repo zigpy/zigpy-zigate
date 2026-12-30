@@ -107,6 +107,8 @@ def test_uapi_layout():
     assert gpio.GPIO_V2_GET_LINEINFO_IOCTL == 0xC100B405
     assert gpio.GPIO_V2_GET_LINE_IOCTL == 0xC250B407
     assert gpio.GPIO_V2_LINE_SET_VALUES_IOCTL == 0xC010B40F
+    assert gpio.GPIO_V2_LINE_FLAG_OUTPUT == 8
+    assert gpio.GPIO_V2_LINE_ATTR_ID_OUTPUT_VALUES == 2
 
 
 def test_line_request_layout():
@@ -155,6 +157,23 @@ def test_set_value_requests_line_once(kernel):
     # chip fds are closed, the line requests are kept open
     assert sorted(k.fds) == sorted(gpio._requests.values())
     assert all(target[0] == "line" for target in k.fds.values())
+
+
+def test_release(kernel):
+    k = kernel({"/dev/gpiochip0": FakeChip("pinctrl-bcm2711", pi_line_names(58))})
+
+    gpio.set_value(27, True)
+    gpio.set_value(17, True)
+    assert len(k.fds) == 2
+
+    gpio.release()
+    assert not k.fds
+    assert not gpio._requests
+    gpio.release()  # nothing left to release
+
+    # the next write requests the line again
+    gpio.set_value(17, False)
+    assert [f[0] for _, f in k.requests] == [27, 17, 17]
 
 
 def test_find_line_by_name_on_any_chip(kernel):
