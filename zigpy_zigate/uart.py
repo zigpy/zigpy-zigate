@@ -139,9 +139,10 @@ async def connect(device_config: dict[str, Any], api, loop=None):
     try:
         if await c.async_is_pizigate(port):
             LOGGER.debug("PiZiGate detected")
-            # Shielded: a cancellation can't stop the thread that switches the pins
             mode_switch = asyncio.ensure_future(c.async_set_pizigate_running_mode())
-            await asyncio.shield(mode_switch)
+            # `wait` doesn't cancel it: the thread that switches the pins can't be stopped
+            await asyncio.wait([mode_switch])
+            mode_switch.result()
             port = port.replace("pizigate:", "", 1)
         elif await c.async_is_zigate_din(port):
             LOGGER.debug("ZiGate USB DIN detected")
