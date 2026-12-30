@@ -186,6 +186,8 @@ class ControllerApplication(zigpy.application.ControllerApplication):
             except zigpy.exceptions.NetworkNotFormed as e:
                 if attempt == 2:
                     raise zigpy.exceptions.FormationFailure() from e
+            else:
+                break
 
     async def permit_with_link_key(self, node, link_key, time_s=60):
         LOGGER.warning("ZiGate does not support joins with link keys")
